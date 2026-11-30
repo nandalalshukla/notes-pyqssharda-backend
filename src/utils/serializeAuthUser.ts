@@ -40,12 +40,12 @@ export interface AuthUserSource {
  * client-side user object had a `course` on it came down to which endpoint
  * you happened to arrive through.
  *
- * `id` (not `_id`) is kept for backwards compatibility — it is what every
- * one of these endpoints has always returned, and the frontend's auth store
- * normalizes it back to `_id` on the way in.
+ * `_id` matches social author IDs and the clients' canonical user shape.
+ * `id` remains an alias for clients using the historical auth response.
  */
 export function serializeAuthUser(user: AuthUserSource) {
   return {
+    _id: user._id,
     id: user._id,
     name: user.name,
     username: user.username,
