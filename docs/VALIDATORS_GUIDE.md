@@ -266,7 +266,10 @@ Schemas support complex validation rules:
 })
 
 // Custom validation logic
-.refine((email) => email.split("@")[1] === "ug.sharda.ac.in", {
+.refine((email) => {
+  const domain = email.split("@")[1];
+  return /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)*sharda\.ac\.in$/.test(domain ?? "");
+}, {
   message: "Only Sharda University emails allowed",
 })
 

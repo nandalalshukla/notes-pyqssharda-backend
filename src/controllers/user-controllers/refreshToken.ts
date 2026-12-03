@@ -44,12 +44,11 @@ export const refreshAccessToken = async (req: Request, res: Response) => {
       return res.status(403).json({ message: "Invalid refresh token" });
     }
 
-    // Get the user to access their role, and confirm the account is still
-    // active — otherwise a deactivated account could keep refreshing
-    // indefinitely since access tokens alone never re-check this.
-    const user = await User.findById(payload.userId).select("role +isActive");
+    // Refreshing must enforce the same active, verified account requirement
+    // as login, even when a client already holds an old session token.
+    const user = await User.findById(payload.userId).select("role isEmailVerified +isActive");
 
-    if (!user || !user.isActive) {
+    if (!user || !user.isActive || user.isEmailVerified !== true) {
       // Clean up the now-pointless session so it can't be used again.
       await Session.deleteOne({ _id: session._id });
       res.clearCookie("accessToken", clearAccessTokenCookieOptions);

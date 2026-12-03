@@ -38,9 +38,9 @@ export const authMiddleware = async (
 
   const [session, user] = await Promise.all([
     Session.findOne({ _id: payload.sid, userId: payload.userId, expiresAt: { $gt: new Date() } }).select("_id").lean(),
-    User.findById(payload.userId).select("role +isActive").lean(),
+    User.findById(payload.userId).select("role isEmailVerified +isActive").lean(),
   ]);
-  if (!session || !user || !user.isActive) {
+  if (!session || !user || !user.isActive || user.isEmailVerified !== true) {
     return res.status(401).json({ success: false, message: "Session expired" });
   }
 
@@ -67,9 +67,9 @@ export const optionalAuthMiddleware = (
     if (!payload.sid) return next();
     Promise.all([
       Session.findOne({ _id: payload.sid, userId: payload.userId, expiresAt: { $gt: new Date() } }).select("_id").lean(),
-      User.findById(payload.userId).select("role +isActive").lean(),
+      User.findById(payload.userId).select("role isEmailVerified +isActive").lean(),
     ]).then(([session, user]) => {
-      if (session && user?.isActive) {
+      if (session && user?.isActive && user.isEmailVerified === true) {
         req.user = { userId: payload.userId, userRole: user.role, sessionId: payload.sid! };
       }
       next();

@@ -20,21 +20,24 @@ export const passwordSchema = z
 
 /**
  * Base email schema - reusable across all email-related endpoints
- * Sharda University specific validation
+ * Sharda University's root domain and all valid subdomains.
  */
 export const shardaEmailSchema = z
   .string()
-  .email({ message: "Invalid email format" })
   .trim()
   .toLowerCase()
+  .max(254, { message: "Email must not exceed 254 characters" })
+  .email({ message: "Invalid email format" })
   .refine(
     (email) => {
       const domain = email.split("@")[1];
-      return domain === "ug.sharda.ac.in";
+      // Anchor the whole hostname and enforce valid DNS labels. A raw suffix
+      // check would also accept malformed subdomains such as pg-.sharda.ac.in.
+      return /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)*sharda\.ac\.in$/.test(domain ?? "");
     },
     {
       message:
-        "Only Sharda University student emails (ug.sharda.ac.in) are allowed",
+        "Only Sharda University emails (sharda.ac.in or its subdomains) are allowed",
     },
   );
 

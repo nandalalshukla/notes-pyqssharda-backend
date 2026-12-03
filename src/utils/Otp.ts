@@ -1,5 +1,6 @@
 import crypto from "crypto";
-import { OTP_RESEND_COOLDOWN_MS, OTP_TTL_MS } from "../config/auth.js";
+import { OTP_MAX_ATTEMPTS, OTP_RESEND_COOLDOWN_MS, OTP_TTL_MS } from "../config/auth.js";
+import type { Types } from "mongoose";
 import { User } from "../models/users/user.model.js";
 import { sendOTPMail } from "./email.js";
 import type { OtpPurpose } from "./email.js";
@@ -30,6 +31,7 @@ async function sendAndStoreOtp(email: string, purpose: OtpPurpose): Promise<void
   const claimed = await User.updateOne(
     {
       email,
+      isActive: true,
       ...eligibleAccount,
       $or: [
         { emailOtpSentAt: { $exists: false } },
@@ -46,6 +48,7 @@ async function sendAndStoreOtp(email: string, purpose: OtpPurpose): Promise<void
         emailOtpExpiry: otpExpiry,
         emailOtpPurpose: purpose,
         emailOtpSentAt: now,
+        emailOtpAttempts: 0,
       },
     },
   );
@@ -69,11 +72,38 @@ async function sendAndStoreOtp(email: string, purpose: OtpPurpose): Promise<void
         emailOtpExpiry: 1,
         emailOtpPurpose: 1,
         emailOtpSentAt: 1,
+        emailOtpAttempts: 1,
       },
     },
   );
 
   throw new Error("Failed to send OTP email. Please try again shortly.");
+}
+
+/** Reserve an attempt atomically before comparing, including across servers. */
+export async function claimOtpAttempt(
+  userId: Types.ObjectId,
+  hashedOtp: string,
+  purpose: OtpPurpose,
+): Promise<boolean> {
+  const now = new Date();
+  const result = await User.updateOne(
+    {
+      _id: userId,
+      isActive: true,
+      isEmailVerified: purpose === "password-reset",
+      ...(purpose === "email-verification" && { verificationExpiresAt: { $gt: now } }),
+      emailOtpHash: hashedOtp,
+      emailOtpPurpose: purpose,
+      emailOtpExpiry: { $gt: now },
+      $or: [
+        { emailOtpAttempts: { $exists: false } },
+        { emailOtpAttempts: { $lt: OTP_MAX_ATTEMPTS } },
+      ],
+    },
+    { $inc: { emailOtpAttempts: 1 } },
+  );
+  return result.modifiedCount === 1;
 }
 
 function verifyOtp(otp: string, hashedOtp: string): boolean {

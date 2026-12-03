@@ -269,8 +269,11 @@ function updateNote(data: UpdateNotesInput) {
 ### Email
 
 - **Type**: Sharda University email
-- **Rule**: Must end with `@ug.sharda.ac.in`
-- **Example**: `student@ug.sharda.ac.in`
+- **Rule**: Valid email at `sharda.ac.in` or any of its subdomains; normalized to lowercase with surrounding whitespace removed.
+- **Examples**: `staff@sharda.ac.in`, `student@ug.sharda.ac.in`, `student@pg.sharda.ac.in`, `researcher@research.sharda.ac.in`.
+- **Rejected**: `student@fakesharda.ac.in`, `student@sharda.ac.in.example.com`, and malformed emails.
+- **Sign-in**: Email verification is mandatory. Login, token refresh, and authenticated requests require `isEmailVerified === true`.
+- **Verification codes**: Six digits, hashed at rest, valid for 10 minutes, with at most five attempts per code recorded atomically in MongoDB. A new code resets the attempt count; resends are limited to once per minute per account. Codes are purpose-bound and consumed atomically so replay or concurrent verification cannot create multiple sessions. Pending registrations expire after 24 hours.
 
 ### Password
 

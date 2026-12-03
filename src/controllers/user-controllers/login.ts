@@ -56,7 +56,7 @@ export const loginUser = async (req: Request, res: Response) => {
       });
     }
 
-    if (!user.isEmailVerified) {
+    if (user.isEmailVerified !== true) {
       const now = new Date();
       if (!user.verificationExpiresAt || user.verificationExpiresAt <= now) {
         await User.deleteOne({
@@ -74,7 +74,7 @@ export const loginUser = async (req: Request, res: Response) => {
         });
       }
 
-      sendAndStoreOtp(user.email, "email-verification")
+      await sendAndStoreOtp(user.email, "email-verification")
         .catch((emailError) => {
           console.error("⚠️ Failed to send OTP email:", emailError);
           console.error("User can request resend OTP later.");
@@ -83,6 +83,7 @@ export const loginUser = async (req: Request, res: Response) => {
       return res.status(403).json({
         success: false,
         message: "Please verify your email before logging in",
+        code: "EMAIL_NOT_VERIFIED",
         data: { userId: user._id }, // so client can redirect to OTP screen
       });
     }

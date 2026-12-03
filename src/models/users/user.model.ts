@@ -1,5 +1,6 @@
 import mongoose, { Schema } from "mongoose";
 import { UNVERIFIED_ACCOUNT_TTL_MS } from "../../config/auth.js";
+import { shardaEmailSchema } from "../../validators/users-zod/register.zod.js";
 
 const userSchema = new Schema(
   {
@@ -36,10 +37,10 @@ const userSchema = new Schema(
       unique: true,
       lowercase: true,
       trim: true,
-      match: [
-        /^[a-zA-Z0-9._%+-]+@ug\.sharda\.ac\.in$/,
-        "Only sharda university emails are allowed",
-      ],
+      validate: {
+        validator: (email: string) => shardaEmailSchema.safeParse(email).success,
+        message: "Only Sharda University emails (sharda.ac.in or its subdomains) are allowed",
+      },
       index: true,
     },
 
@@ -187,6 +188,12 @@ const userSchema = new Schema(
       select: false,
     },
 
+    emailOtpAttempts: {
+      type: Number,
+      min: 0,
+      select: false,
+    },
+
     forgotPasswordToken: {
       type: String,
       select: false,
@@ -209,6 +216,7 @@ userSchema.methods.toJSON = function () {
   delete obj.emailOtpExpiry;
   delete obj.emailOtpPurpose;
   delete obj.emailOtpSentAt;
+  delete obj.emailOtpAttempts;
   delete obj.verificationExpiresAt;
   delete obj.forgotPasswordToken;
   return obj;

@@ -3,7 +3,7 @@ import { User } from "../../models/users/user.model.js";
 import { Session } from "../../models/users/session.model.js";
 import { Request, Response } from "express";
 import { hashPassword } from "../../utils/hashPassword.js";
-import { verifyOtp } from "../../utils/Otp.js";
+import { claimOtpAttempt, verifyOtp } from "../../utils/Otp.js";
 
 export const createNewPassword = async (req: Request, res: Response) => {
   const { email, otp, newPassword } = req.body;
@@ -44,6 +44,10 @@ export const createNewPassword = async (req: Request, res: Response) => {
       });
     }
 
+    if (!await claimOtpAttempt(user._id, hashedOtp, "password-reset")) {
+      return res.status(400).json(INVALID_OTP_RESPONSE);
+    }
+
     const isOtpValid = await verifyOtp(otp, hashedOtp);
     if (!isOtpValid) {
       return res.status(400).json({
@@ -57,6 +61,7 @@ export const createNewPassword = async (req: Request, res: Response) => {
       {
         _id: user._id,
         isEmailVerified: true,
+        isActive: true,
         emailOtpHash: hashedOtp,
         emailOtpPurpose: "password-reset",
         emailOtpExpiry: { $gt: new Date() },
@@ -71,6 +76,7 @@ export const createNewPassword = async (req: Request, res: Response) => {
           emailOtpExpiry: 1,
           emailOtpPurpose: 1,
           emailOtpSentAt: 1,
+          emailOtpAttempts: 1,
         },
       },
     );

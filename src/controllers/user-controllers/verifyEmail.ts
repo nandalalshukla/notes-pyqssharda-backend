@@ -1,7 +1,7 @@
 import { Request, Response } from "express";
 import { User } from "../../models/users/user.model.js";
 import { Session } from "../../models/users/session.model.js";
-import { verifyOtp } from "../../utils/Otp.js";
+import { claimOtpAttempt, verifyOtp } from "../../utils/Otp.js";
 import {
   generateAccessToken,
   generateRefreshToken,
@@ -32,10 +32,10 @@ export default async function verifyEmail(req: Request, res: Response) {
 
   try {
     const user = await User.findOne({ email }).select(
-      "+emailOtpHash +emailOtpExpiry +emailOtpPurpose +verificationExpiresAt",
+      "+isActive +emailOtpHash +emailOtpExpiry +emailOtpPurpose +verificationExpiresAt",
     );
 
-    if (!user) {
+    if (!user || !user.isActive) {
       return res.status(400).json(INVALID_OTP_RESPONSE);
     }
 
@@ -43,6 +43,7 @@ export default async function verifyEmail(req: Request, res: Response) {
       return res.status(400).json({
         success: false,
         message: "Email is already verified",
+        code: "EMAIL_ALREADY_VERIFIED",
       });
     }
 
@@ -69,37 +70,34 @@ export default async function verifyEmail(req: Request, res: Response) {
       user.emailOtpExpiry <= now ||
       user.emailOtpPurpose !== "email-verification"
     ) {
-      return res.status(400).json({
-        success: false,
-        message: "Invalid or expired OTP. Please request a new code.",
-      });
+      return res.status(400).json(INVALID_OTP_RESPONSE);
     }
 
     if (!user.emailOtpHash) {
-      return res.status(400).json({
-        success: false,
-        message: "OTP not found, please request a new one",
-      });
+      return res.status(400).json(INVALID_OTP_RESPONSE);
+    }
+
+    if (!await claimOtpAttempt(user._id, user.emailOtpHash, "email-verification")) {
+      return res.status(400).json(INVALID_OTP_RESPONSE);
     }
 
     const isValidOtp = await verifyOtp(otp.toString(), user.emailOtpHash);
     if (!isValidOtp) {
-      return res.status(400).json({
-        success: false,
-        message: "Invalid OTP",
-      });
+      return res.status(400).json(INVALID_OTP_RESPONSE);
     }
 
     // Consume the exact OTP atomically and clear the 24-hour reservation in
     // the same write. If TTL cleanup, a resend, or another verification won
     // the race, this conditional update cannot revive or re-verify the row.
+    const verifiedAt = new Date();
     const verificationResult = await User.updateOne(
       {
         _id: user._id,
         isEmailVerified: false,
-        verificationExpiresAt: { $gt: now },
+        isActive: true,
+        verificationExpiresAt: { $gt: verifiedAt },
         emailOtpHash: user.emailOtpHash,
-        emailOtpExpiry: { $gt: now },
+        emailOtpExpiry: { $gt: verifiedAt },
         emailOtpPurpose: "email-verification",
       },
       {
@@ -110,6 +108,7 @@ export default async function verifyEmail(req: Request, res: Response) {
           emailOtpExpiry: 1,
           emailOtpPurpose: 1,
           emailOtpSentAt: 1,
+          emailOtpAttempts: 1,
         },
       },
     );
@@ -141,6 +140,7 @@ export default async function verifyEmail(req: Request, res: Response) {
         return res.status(400).json({
           success: false,
           message: "Email is already verified",
+          code: "EMAIL_ALREADY_VERIFIED",
         });
       }
       return res.status(400).json(INVALID_OTP_RESPONSE);
@@ -154,6 +154,7 @@ export default async function verifyEmail(req: Request, res: Response) {
     user.emailOtpExpiry = undefined;
     user.emailOtpPurpose = undefined;
     user.emailOtpSentAt = undefined;
+    user.emailOtpAttempts = undefined;
 
     // Verifying signs the user in, rather than sending them back to the
     // login screen to type the password they entered a minute ago: the OTP

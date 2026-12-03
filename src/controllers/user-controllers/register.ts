@@ -53,8 +53,9 @@ export const registerUser = async (req: Request, res: Response) => {
   // needed here.
   await newUser.save();
 
-  // Send OTP in background — non-blocking
-  sendAndStoreOtp(newUser.email, "email-verification")
+  // Complete delivery (or release the failed OTP slot) before responding;
+  // request-scoped runtimes may stop background work once the response ends.
+  await sendAndStoreOtp(newUser.email, "email-verification")
     .then(() => console.log(`✅ OTP sent successfully to ${email}`))
     .catch((emailError) => {
       console.error("⚠️ Failed to send OTP email:", emailError);
