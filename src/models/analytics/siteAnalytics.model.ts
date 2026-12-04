@@ -13,6 +13,8 @@ const sitePresenceSchema = new Schema(
     _id: { type: String, required: true },
     lastSeenAt: { type: Date, required: true },
     expiresAt: { type: Date, required: true },
+    userId: { type: Schema.Types.ObjectId, ref: "User" },
+    sessionId: { type: Schema.Types.ObjectId, ref: "Session" },
   },
   { versionKey: false },
 );

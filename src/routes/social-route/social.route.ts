@@ -98,11 +98,23 @@ router.get(
   mentionSearch,
 );
 
-// Global site metrics pulse. It records only anonymous, hashed browser IDs.
+// Public metrics never return account identity. Optional auth allows existing
+// clients to associate their presence when they already have a valid session.
 router.post(
   "/analytics/pulse",
   siteAnalyticsLimiter,
   validateMiddleware(siteAnalyticsPulseSchema),
+  optionalAuthMiddleware,
+  pulseSiteAnalytics,
+);
+
+// Signed-in web clients use strict auth so expired access tokens trigger the
+// normal refresh flow instead of silently turning their presence anonymous.
+router.post(
+  "/analytics/pulse/authenticated",
+  siteAnalyticsLimiter,
+  validateMiddleware(siteAnalyticsPulseSchema),
+  authMiddleware,
   pulseSiteAnalytics,
 );
 

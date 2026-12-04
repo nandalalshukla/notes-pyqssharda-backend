@@ -1,5 +1,6 @@
 //all admin routes
 import { Router } from "express";
+import { fetchOnlineUsers } from "../../controllers/admin-controllers/onlineUsers.js";
 
 // Controllers - Notes
 import {
@@ -194,6 +195,7 @@ router.delete(
  */
 // Fetch endpoints
 router.get("/users", interactionLimiter, clampPagination({ maxLimit: 100 }), fetchAllUsers);
+router.get("/users/online", interactionLimiter, clampPagination({ maxLimit: 100 }), fetchOnlineUsers);
 router.get("/users/active", interactionLimiter, fetchActiveUsers);
 router.get("/users/inactive", interactionLimiter, fetchInactiveUsers);
 

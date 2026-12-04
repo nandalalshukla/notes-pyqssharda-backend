@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import type { Request, Response } from "express";
 import mongoose from "mongoose";
+import { PRESENCE_WINDOW_MS } from "../../../config/siteAnalytics.js";
 import type { SiteAnalyticsPulseInput } from "../../../validators/social-zod/siteAnalytics.zod.js";
 import {
   SiteMetrics,
@@ -8,7 +9,6 @@ import {
   SitePresence,
 } from "../../../models/analytics/siteAnalytics.model.js";
 
-const PRESENCE_WINDOW_MS = 90 * 1000;
 const PRESENCE_EXPIRY_MS = 3 * 60 * 1000;
 const PAGE_VIEW_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
 
@@ -19,15 +19,20 @@ export const pulseSiteAnalytics = async (req: Request, res: Response) => {
   const { browserId, pageViewId } = req.body as SiteAnalyticsPulseInput;
   const now = new Date();
 
-  // Store only hashes of random browser generated IDs. IP addresses and
-  // other request fingerprint data are deliberately not recorded.
+  // Identity comes only from server-validated authentication, never the body.
+  // Browser IDs remain hashed; emails are read only by the admin endpoint.
   await SitePresence.updateOne(
     { _id: hashId(browserId) },
     {
       $set: {
         lastSeenAt: now,
         expiresAt: new Date(now.getTime() + PRESENCE_EXPIRY_MS),
+        ...(req.user && {
+          userId: req.user.userId,
+          sessionId: req.user.sessionId,
+        }),
       },
+      ...(!req.user && { $unset: { userId: "", sessionId: "" } }),
     },
     { upsert: true },
   );
