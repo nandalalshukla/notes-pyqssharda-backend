@@ -49,6 +49,7 @@ async function fixture(t: TestContext, role = "admin", validSession = true) {
 
 function mockPulse(t: TestContext) {
   const writes: unknown[][] = [];
+  t.mock.method(Session, "updateOne", (async () => ({ matchedCount: 1 })) as never);
   t.mock.method(SitePresence, "updateOne", (async (...args: unknown[]) => {
     writes.push(args); return {};
   }) as never);
@@ -64,6 +65,7 @@ function mockPulse(t: TestContext) {
 test("online emails are accessible only to admins, including when tokens have been revoked", async (t) => {
   let reads = 0;
   t.mock.method(SitePresence, "aggregate", (async () => { reads++; return []; }) as never);
+  t.mock.method(Session, "aggregate", (async () => { reads++; return []; }) as never);
   for (const role of ["user", "mod", "admin"]) {
     const h = await fixture(t, role, role !== "admin");
     const response = await fetch(`${h.base}/admin/users/online`, { headers: h.headers });
@@ -80,7 +82,8 @@ test("admin listing uses recent presence, live sessions, eligible accounts and d
   const h = await fixture(t);
   let pipeline: any[] = [];
   const user = { _id: h.userId, name: "Test Student", email: "student@sharda.ac.in", lastSeenAt: new Date() };
-  t.mock.method(SitePresence, "aggregate", (async (stages: any[]) => {
+  t.mock.method(SitePresence, "aggregate", (async () => [{ total: 120, identified: 110 }]) as never);
+  t.mock.method(Session, "aggregate", (async (stages: any[]) => {
     pipeline = stages;
     return [{ users: [user], totals: [{ count: 101 }] }];
   }) as never);
@@ -90,21 +93,16 @@ test("admin listing uses recent presence, live sessions, eligible accounts and d
   const body = await response.json();
   assert.equal(body.users[0].email, user.email);
   assert.deepEqual(body.pagination, { page: 2, limit: 100, total: 101, totalPages: 2, hasMore: false });
-  const cutoff = pipeline[0].$match.lastSeenAt.$gte;
+  assert.deepEqual(body.summary, { onlineBrowsers: 120, onlineAccounts: 101, identifiedBrowsers: 110, unidentifiedBrowsers: 10 });
+  const cutoff = pipeline[0].$match.lastWebSeenAt.$gte;
   assert.equal(new Date(body.asOf).getTime() - cutoff.getTime(), 90_000);
-  const lookup = pipeline.find((stage) => stage.$lookup?.from === Session.collection.name).$lookup;
-  const predicates = lookup.pipeline[0].$match.$expr.$and;
-  assert.ok(predicates.some((p: any) => p.$eq?.[0] === "$_id" && p.$eq[1] === "$$sessionId"));
-  assert.ok(predicates.some((p: any) => p.$eq?.[0] === "$userId" && p.$eq[1] === "$$userId"));
-  assert.ok(predicates.some((p: any) => p.$gt?.[0] === "$expiresAt" && p.$gt[1].toISOString() === body.asOf));
-  const sessionFilter = pipeline.findIndex((stage) => stage.$match?.["session.0"]);
-  const grouping = pipeline.findIndex((stage) => stage.$group?._id === "$userId");
-  assert.ok(sessionFilter > 0 && grouping > sessionFilter);
+  assert.equal(pipeline[0].$match.expiresAt.$gt.toISOString(), body.asOf);
   const accountLookup = pipeline.find((stage) => stage.$lookup?.from === User.collection.name).$lookup;
   assert.deepEqual(accountLookup.pipeline[0].$match, { isActive: true, isEmailVerified: true });
 
   // Empty/default and malformed pagination work with Express 5's query getter.
-  t.mock.method(SitePresence, "aggregate", (async () => [{ users: [], totals: [] }]) as never);
+  t.mock.method(Session, "aggregate", (async () => [{ users: [], totals: [] }]) as never);
+  t.mock.method(SitePresence, "aggregate", (async () => []) as never);
   for (const suffix of ["", "?page=NaN&limit=-5"]) {
     const empty = await fetch(`${h.base}/admin/users/online${suffix}`, { headers: h.headers });
     const output = await empty.json();

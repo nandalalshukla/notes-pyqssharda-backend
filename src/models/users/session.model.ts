@@ -30,6 +30,9 @@ const sessionSchema = new Schema(
       type: Date,
       required: true,
     },
+    // Web presence is tied to the verified login session, independently of
+    // anonymous browser IDs and other tabs' stale authentication state.
+    lastWebSeenAt: { type: Date },
   },
   {
     timestamps: true,
@@ -40,6 +43,7 @@ sessionSchema.index({ refreshTokenHash: 1 }, { unique: true });
 // TTL index: MongoDB automatically deletes a session document once
 // `expiresAt` is in the past, instead of stale rows accumulating forever.
 sessionSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
+sessionSchema.index({ lastWebSeenAt: -1, expiresAt: 1 });
 
 export const Session = mongoose.model("Session", sessionSchema);
 

@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import type { Request, Response } from "express";
 import mongoose from "mongoose";
 import { PRESENCE_WINDOW_MS } from "../../../config/siteAnalytics.js";
+import { Session } from "../../../models/users/session.model.js";
 import type { SiteAnalyticsPulseInput } from "../../../validators/social-zod/siteAnalytics.zod.js";
 import {
   SiteMetrics,
@@ -19,6 +20,14 @@ export const pulseSiteAnalytics = async (req: Request, res: Response) => {
   const { browserId, pageViewId } = req.body as SiteAnalyticsPulseInput;
   const now = new Date();
 
+  // Recheck the session at the write to avoid reviving a concurrent logout.
+  // $max keeps delayed requests from moving presence backwards in time.
+  const sessionUpdate = req.user ? await Session.updateOne(
+    { _id: req.user.sessionId, userId: req.user.userId, expiresAt: { $gt: now } },
+    { $max: { lastWebSeenAt: now } },
+  ) : null;
+  const identity = sessionUpdate?.matchedCount === 1 ? req.user : undefined;
+
   // Identity comes only from server-validated authentication, never the body.
   // Browser IDs remain hashed; emails are read only by the admin endpoint.
   await SitePresence.updateOne(
@@ -27,12 +36,12 @@ export const pulseSiteAnalytics = async (req: Request, res: Response) => {
       $set: {
         lastSeenAt: now,
         expiresAt: new Date(now.getTime() + PRESENCE_EXPIRY_MS),
-        ...(req.user && {
-          userId: req.user.userId,
-          sessionId: req.user.sessionId,
+        ...(identity && {
+          userId: identity.userId,
+          sessionId: identity.sessionId,
         }),
       },
-      ...(!req.user && { $unset: { userId: "", sessionId: "" } }),
+      ...(!identity && { $unset: { userId: "", sessionId: "" } }),
     },
     { upsert: true },
   );

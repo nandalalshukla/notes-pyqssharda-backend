@@ -1,4 +1,6 @@
 import mongoose, { Schema } from "mongoose";
+import { PRESENCE_WINDOW_MS } from "../../config/siteAnalytics.js";
+import { Session } from "../users/session.model.js";
 
 const siteMetricsSchema = new Schema(
   {
@@ -47,4 +49,25 @@ export const ensureSiteAnalyticsIndexes = async (initialPageViews: number) => {
     { $setOnInsert: { totalPageViews: initialPageViews } },
     { upsert: true },
   );
+
+  // Carry forward only recent, authenticated browser presence during the
+  // rollout to session-based tracking. This never creates/revives sessions.
+  const now = new Date();
+  const recentSessions = await SitePresence.aggregate<{
+    _id: { sessionId: mongoose.Types.ObjectId; userId: mongoose.Types.ObjectId };
+    lastSeenAt: Date;
+  }>([
+    { $match: {
+      lastSeenAt: { $gte: new Date(now.getTime() - PRESENCE_WINDOW_MS) },
+      userId: { $type: "objectId" }, sessionId: { $type: "objectId" },
+    } },
+    { $group: { _id: { sessionId: "$sessionId", userId: "$userId" }, lastSeenAt: { $max: "$lastSeenAt" } } },
+  ]);
+  if (recentSessions.length) {
+    await Session.bulkWrite(recentSessions.map((row) => ({ updateOne: {
+      filter: { _id: row._id.sessionId, userId: row._id.userId, expiresAt: { $gt: now } },
+      update: { $max: { lastWebSeenAt: row.lastSeenAt } },
+      upsert: false,
+    } })));
+  }
 };

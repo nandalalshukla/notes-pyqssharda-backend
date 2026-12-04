@@ -80,6 +80,7 @@ import { clampPagination } from "../../middlewares/security/pagination.middlewar
 import { siteAnalyticsLimiter } from "../../middlewares/rateLimit/siteAnalyticsLimiter.js";
 import { pulseSiteAnalytics } from "../../controllers/social-controllers/siteAnalytics/pulse.js";
 import { siteAnalyticsPulseSchema } from "../../validators/social-zod/siteAnalytics.zod.js";
+import { siteAnalyticsIdentityMiddleware } from "../../middlewares/auth/siteAnalyticsIdentity.middleware.js";
 
 // Middlewares & Multer
 import {
@@ -105,6 +106,7 @@ router.post(
   siteAnalyticsLimiter,
   validateMiddleware(siteAnalyticsPulseSchema),
   optionalAuthMiddleware,
+  siteAnalyticsIdentityMiddleware,
   pulseSiteAnalytics,
 );
 
