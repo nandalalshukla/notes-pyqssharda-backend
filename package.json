@@ -4,6 +4,8 @@
   "description": "backend for the notes a pyqs sharda website",
   "main": "index.js",
   "scripts": {
+    "library:upload": "tsx scripts/upload-library-resources.ts",
+    "library:verify": "tsx scripts/verify-library-cloudinary.ts",
     "dev": "tsx watch src/index.ts",
     "test": "node --import tsx --test tests/*.test.ts",
     "test:presence:integration": "node scripts/verify-site-presence.mjs",
